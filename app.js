@@ -72,7 +72,7 @@
     const y = +(p.grad.match(/20\d\d/) || [0])[0], left = y - schoolYearEnd(), now = plain(p.now);
     p.working = now.startsWith("working");
     const graduated = now.startsWith("graduated") || (y && left < 0), master = /master|phd/.test(now);
-    p.year = p.working || master || !y ? (master ? "master's or PhD" : "") : graduated ? "class of " + y : ["senior", "junior", "sophomore", "freshman"][left] || "class of " + y;
+    p.year = p.working ? "" : !y ? (master ? "master's or PhD" : "") : graduated || master ? "class of " + y : ["senior", "junior", "sophomore", "freshman"][left] || "class of " + y;
     p.group = p.working ? GROUPS[0] : graduated || master ? GROUPS[1] : !y ? GROUPS[3] : left <= 1 ? GROUPS[1] : GROUPS[2];
     p.what = p.working && p.company ? `${p.field}, ${p.company}` : p.field;
     p.place = [p.school, p.year].filter(Boolean).join(", ") || p.city;
