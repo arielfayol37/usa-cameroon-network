@@ -354,7 +354,7 @@
     openFor = null; $("edit").close();
     texts ? show() : await load();
     const p = people.find(p => p.names.includes(plain(v.name)));
-    if (p && !$("card").open) open(p, !photo || photo === "none" ? "Saved. Everyone else will see it in a few minutes." : "Saved. Everyone else will see your photo once Fayol has checked it.");
+    if (p && !$("card").open) open(p, "Saved. Everyone else will see it in a few minutes.");
   });
   F.addEventListener("input", e => {
     const k = e.target.name; if (k in COL) complain(k, "");

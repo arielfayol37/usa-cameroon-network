@@ -1,6 +1,6 @@
 /**
  * Saves answers from the network page into the Google Sheet, in the same tab as the Google Form's answers.
- * Photos go in the "Photos" tab, and a photo only shows on the page once its box is ticked there.
+ * Photos go in the "Photos" tab, ticked so they show on the page at once. Untick one to hide it.
  * It lives inside the Sheet (Extensions > Apps Script) and can only touch that one Sheet.
  * After changing it: Deploy > Manage deployments > Edit > New version, so the page keeps the same address.
  *
@@ -40,7 +40,7 @@ function ticked(have) {
   return [...last.values()];
 }
 
-// A small square JPEG, or "none" to take the photo off. Taking one off doesn't wait for a tick.
+// A small square JPEG, or "none" to take the photo off.
 function goodPhoto(d) { return d === "none" || (d.length <= 45000 && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+\/]+={0,2}$/.test(d)); }
 
 function keepPhoto(book, name, data, at) {
@@ -54,7 +54,7 @@ function keepPhoto(book, name, data, at) {
   const r = sheet.getLastRow() + 1, id = Utilities.getUuid().slice(0, 8), gone = data === "none";
   if (r > sheet.getMaxRows()) sheet.insertRowAfter(r - 1);
   sheet.getRange(r, 3, 1, 4).setNumberFormats([["@", "m/d/yyyy h:mm:ss", "@", "@"]]).setValues([[name, at, id, data]]);
-  sheet.getRange(r, 1).insertCheckboxes().setValue(gone);
+  sheet.getRange(r, 1).insertCheckboxes().setValue(true);
   if (gone) sheet.getRange(r, 2).setValue("Photo removed");
   else {
     sheet.setRowHeight(r, 104);
