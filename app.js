@@ -13,6 +13,18 @@
   const words = s => plain(s).match(/[a-z0-9]+/g) || [];
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 
+  const schoolYearEnd = (d = new Date()) => d.getFullYear() + (d.getMonth() >= 7 ? 1 : 0);
+  // People also answer "Sophomore" or "class of 29". That becomes a year, counted from the day they answered.
+  // An answer with no year in it is dropped, so it can't erase a year we already have.
+  function gradYear(p, answered) {
+    const s = plain(p.grad), full = s.match(/20\d\d/), short = s.match(/^\D*([1-4]\d)$/);
+    if (full) return full[0];
+    if (short) return "20" + short[1];
+    if (s === "none") return s;
+    const left = [/senior|4th|fourth|final/, /junior|3rd|third/, /sophomore|2nd|second/, /fresh|1st|first/].findIndex(w => w.test(s));
+    return left < 0 || !plain(p.now).startsWith("undergrad") || isNaN(answered) ? "" : String(schoolYearEnd(answered) + left);
+  }
+
   function parseCSV(text) {
     const rows = []; let row = [], cell = "", quoted = false;
     for (let i = 0; i < text.length; i++) {
@@ -28,6 +40,7 @@
     return rows.map(r => {
       const p = {};
       for (const k in COL) { const i = head.findIndex(h => h.startsWith(plain(COL[k]))); p[k] = i < 0 ? "" : (r[i] || "").trim(); }
+      p.grad = gradYear(p, new Date(r[head.indexOf("timestamp")] || Date.now()));
       return p;
     }).filter(p => p.name);
   }
@@ -67,7 +80,6 @@
     return out;
   }
 
-  const schoolYearEnd = () => { const d = new Date(); return d.getFullYear() + (d.getMonth() >= 7 ? 1 : 0); };
   function describe(p) {
     const y = +(p.grad.match(/20\d\d/) || [0])[0], left = y - schoolYearEnd(), now = plain(p.now);
     p.working = now.startsWith("working");
