@@ -18,7 +18,7 @@ h1,h2,h3,p,dl,dd,ul{margin:0;padding:0}
 .wrap{max-width:900px;margin:0 auto;padding-inline:max(20px,env(safe-area-inset-left))}
 
 .top{background:var(--indigo);color:var(--on)}
-.cloth{height:72px;background:url(cloth.svg) center top/144px 72px repeat-x}
+.cloth{height:72px;background:url(cloth-flags.svg) calc(50% + 36px) 0/288px 72px repeat-x}
 .top .wrap{padding-block:26px 30px;display:grid;grid-template-columns:1fr auto;gap:6px 24px;align-items:center}
 .top h1{font-size:clamp(1.9rem,1.35rem + 2.4vw,2.75rem);line-height:1.08;font-weight:650;letter-spacing:-.02em;text-wrap:balance}
 .top p{grid-column:1;color:#c9d0ec;max-width:46ch}
@@ -29,9 +29,11 @@ h1,h2,h3,p,dl,dd,ul{margin:0;padding:0}
 .where h2,.group h2{font-size:1.05rem;font-weight:600;letter-spacing:-.005em}
 .where dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px 24px;margin-top:10px}
 .where dt{color:var(--soft);font-size:.9rem;line-height:1.35}
-.where dd{display:flex;flex-wrap:wrap;gap:0 10px}
-.where dd button{font-weight:500;min-height:32px;text-decoration:underline;text-decoration-color:var(--line);text-decoration-thickness:2px;text-underline-offset:4px}
-.where dd button:hover{text-decoration-color:currentColor}
+.where dd{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px}
+.where dd button{display:flex;align-items:center;gap:8px;font-weight:500;min-height:40px}
+.where dd .face{width:34px;height:34px}
+.where dd span{text-decoration:underline;text-decoration-color:var(--line);text-decoration-thickness:2px;text-underline-offset:4px}
+.where dd button:hover span{text-decoration-color:currentColor}
 
 .tools{padding-top:26px}
 #q{width:100%;height:50px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);-webkit-appearance:none;appearance:none}
@@ -45,7 +47,10 @@ h1,h2,h3,p,dl,dd,ul{margin:0;padding:0}
 .group{margin-top:22px}
 .group ul{list-style:none;background:var(--card);border:1px solid var(--line);border-radius:14px;margin-top:8px;overflow:hidden}
 .group li+li{border-top:1px solid var(--line)}
-.row{width:100%;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.35fr) minmax(0,1fr);gap:2px 20px;padding:13px 18px;align-items:baseline}
+.face{flex:none;display:block;width:48px;height:48px;border-radius:50%;object-fit:cover;background:var(--fill)}
+.f-bg{fill:var(--indigo)}.f-line{fill:none;stroke:#8f9bd0;stroke-width:2;stroke-dasharray:4.4 2.6}.f-dot{fill:#8f9bd0}
+svg.face{stroke:none}svg.face text{fill:#fff;font-size:21px;font-weight:600}
+.row{width:100%;display:grid;grid-template-columns:48px minmax(0,1.05fr) minmax(0,1.35fr) minmax(0,1fr);gap:2px 20px;padding:10px 18px;align-items:center}
 .row:hover{background:var(--fill)}
 .row:focus-visible{outline-offset:-3px;border-radius:13px}
 .row .n{font-weight:600}
@@ -58,12 +63,17 @@ footer .link{color:var(--ink)}footer b{font-weight:600;color:var(--ink)}
 
 dialog{border:0;padding:0;background:var(--card);color:var(--ink);width:min(480px,calc(100% - 32px));max-height:min(86dvh,720px);border-radius:18px;overflow:auto;overscroll-behavior:contain}
 dialog::backdrop{background:rgb(12 16 36/.55)}
-.card{position:relative;padding:26px 24px 20px}
-.card h2{font-size:1.5rem;line-height:1.15;font-weight:650;letter-spacing:-.015em;padding-right:44px;overflow-wrap:anywhere}
+.band{height:72px;background:var(--indigo) url(cloth.svg) center top/144px 72px repeat-x}
+.card{position:relative;display:flow-root;padding:0 24px 20px}
+#card-face{margin:-46px 0 12px;width:fit-content;position:relative}
+#card-face .face{width:104px;height:104px;border:4px solid var(--card);background:var(--card)}
+.card h2{font-size:1.5rem;line-height:1.15;font-weight:650;letter-spacing:-.015em;overflow-wrap:anywhere}
 .card h2:focus{outline:none}
 .card-what{color:var(--soft);margin-top:6px}
 .x{position:absolute;top:14px;right:12px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%}
 .x:hover{background:var(--fill)}
+.card .x{top:-58px;background:var(--card)}
+.card .x:hover{background:var(--fill)}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .card dl{display:grid;gap:12px;margin-top:18px}
 .card dt{color:var(--soft);font-size:.9rem;line-height:1.35}
@@ -76,7 +86,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 [hidden]{display:none!important}
 .fix{display:block;margin:16px auto 0;padding:8px 12px;color:var(--soft);font-weight:500}
 
-.saved{background:var(--good-fill);color:var(--good);font-weight:500;border-radius:10px;padding:9px 14px;margin:0 44px 16px 0}
+.saved{background:var(--good-fill);color:var(--good);font-weight:500;border-radius:10px;padding:9px 14px;margin:0 0 14px}
 
 #edit{overflow:hidden;width:min(560px,calc(100% - 32px));max-height:min(90dvh,860px)}
 #edit form{display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:inherit}
@@ -108,11 +118,25 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .save{min-height:50px;border-radius:12px;background:var(--indigo-2);color:var(--on);font-weight:600;text-align:center}
 .save[aria-disabled]{opacity:.65;cursor:default}
 
+.photo{display:grid;grid-template-columns:auto 1fr;gap:12px 16px;align-items:center}
+#photo-now .face{width:76px;height:76px}
+.photo-do{display:flex;align-items:center;gap:16px}
+.soft-btn{min-height:44px;padding:0 16px;border-radius:11px;background:var(--fill);font-weight:600}
+.photo .err,#crop{grid-column:1/-1}
+#crop{display:grid;justify-items:center;gap:8px}
+#stage{width:220px;height:220px;border-radius:50%;touch-action:none;cursor:grab;background:var(--fill)}
+#stage:active{cursor:grabbing}
+#crop label{font-size:.92rem;color:var(--soft)}
+#zoom{width:220px;height:32px;accent-color:var(--focus)}
+#crop:not([hidden])~.photo-do{grid-column:1/-1;justify-content:center}
+
 @media (max-width:640px){
   .top .wrap{grid-template-columns:1fr;padding-block:22px 24px}
   .add{grid-column:1;grid-row:auto;margin-top:12px;justify-self:start}
   .where dl{grid-template-columns:1fr 1fr;gap:10px 16px}
-  .row{grid-template-columns:1fr;gap:1px;padding:12px 16px}
+  .row{grid-template-columns:52px minmax(0,1fr);gap:1px 14px;padding:11px 14px}
+  .row .face{grid-row:1/4;width:52px;height:52px}
+  .row span{grid-column:2}
   .row .w,.row .p{font-size:.95rem}
   dialog,#edit{width:100%;max-width:none;margin:auto 0 0;border-radius:20px 20px 0 0;max-height:88dvh}
   #edit{max-height:94dvh}

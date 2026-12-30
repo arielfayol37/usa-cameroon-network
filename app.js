@@ -6,8 +6,11 @@
     help: "What can you help people with?", want: "What are you looking for?",
     linkedin: "LinkedIn link", whatsapp: "WhatsApp number"
   };
+  // Photos this phone or computer already has, and the ones just sent from it that nobody else sees yet.
+  const PHOTOS = "network-photos-1", MY_PHOTOS = "network-my-photos-1";
+  const stored = k => { try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } };
+  let people = [], photos = stored(PHOTOS), minePhotos = stored(MY_PHOTOS), group = "", cameFrom = null, texts = null;
   const GROUPS = ["Working", "Upper years and graduates", "Newer students", "Year not known"];
-  let people = [], group = "", cameFrom = null, texts = null;
 
   const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const words = s => plain(s).match(/[a-z0-9]+/g) || [];
@@ -99,6 +102,27 @@
     return p;
   }
 
+  // ---- Faces: a person's photo, or their initials on the cloth.
+  const svg = (tag, a, ...kids) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in a) e.setAttribute(k, a[k]); e.append(...kids); return e; };
+  function initials(name) {
+    const w = name.replace(/\(.*?\)/g, "").match(/[\p{L}\p{M}][\p{L}\p{M}'’.-]*/gu) || [];
+    return [w[0], w.length > 1 ? w[w.length - 1] : ""].map(s => [...(s || "")][0] || "").join("").toUpperCase();
+  }
+  const myPhoto = p => { const m = [...minePhotos].reverse().find(m => p.names.includes(plain(m.name))); return m && m.data; };
+  function photoOf(p) {
+    const d = myPhoto(p) || [...photos].reverse().find(f => p.names.includes(plain(f.name)))?.data;
+    return d && d !== "none" ? d : "";
+  }
+  function picture(src, name) {
+    if (src) { const i = el("img", "face"); i.src = src; i.alt = ""; i.width = i.height = 240; i.decoding = "async"; return i; }
+    const dots = [[12, 12], [60, 12], [12, 60], [60, 60]].map(([cx, cy]) => svg("circle", { cx, cy, r: 2 }));
+    return svg("svg", { class: "face", viewBox: "0 0 72 72", "aria-hidden": "true" }, svg("path", { class: "f-bg", d: "M0 0h72v72H0z" }), svg("path", { class: "f-line", d: "M36 4 68 36 36 68 4 36Z" }), svg("g", { class: "f-dot" }, ...dots), svg("text", { x: 36, y: 43.5, "text-anchor": "middle" }, initials(name)));
+  }
+  const face = p => { const f = picture(photoOf(p), p.name); f.dataset.face = p.id; return f; };
+  function repaint() {
+    for (const f of document.querySelectorAll("[data-face]")) { const p = people.find(p => p.id === f.dataset.face); if (p) f.replaceWith(face(p)); }
+  }
+
   function drawWhere() {
     const by = new Map();
     for (const p of people) {
@@ -108,7 +132,7 @@
     const box = $("where"); box.replaceChildren();
     for (const { name, who } of [...by.values()].sort((a, b) => a.name.localeCompare(b.name))) {
       const d = el("div"), dd = el("dd"); d.append(el("dt", "", name), dd);
-      for (const p of who) { const b = el("button", "", p.name.split(" ")[0] + (p.working ? "" : " (joining)")); b.type = "button"; b.setAttribute("aria-label", `${p.name}, ${name}`); b.onclick = () => open(p); dd.append(b); }
+      for (const p of who) { const b = el("button", ""); b.append(face(p), el("span", "", p.name.split(" ")[0] + (p.working ? "" : " (joining)"))); b.type = "button"; b.setAttribute("aria-label", `${p.name}, ${name}`); b.onclick = () => open(p); dd.append(b); }
       box.append(d);
     }
     box.parentElement.hidden = !by.size;
@@ -137,7 +161,7 @@
       const s = el("section", "group"), ul = el("ul"); s.append(el("h2", "", g), ul);
       for (const p of found.filter(p => p.group === g)) {
         const li = el("li"), b = el("button", "row"); b.type = "button"; b.setAttribute("aria-haspopup", "dialog");
-        b.append(el("span", "n", p.name), el("span", "w", p.what), el("span", "p", p.place)); b.onclick = () => open(p);
+        b.append(face(p), el("span", "n", p.name), el("span", "w", p.what), el("span", "p", p.place)); b.onclick = () => open(p);
         li.append(b); ul.append(li);
       }
       return s;
@@ -167,6 +191,7 @@
     $("card-reach").replaceChildren(...r);
     $("card-fix").hidden = !C.form; $("card-fix").onclick = () => { $("card").close(); form(p); };
     history.replaceState(null, "", "#" + p.id);
+    $("card-face").replaceChildren(face(p));
     $("card-saved").hidden = !saved;
     $("card").showModal(); $("card").scrollTop = 0; $("card-name").focus();
     if (saved) $("card-saved").textContent = saved;
@@ -184,7 +209,60 @@
   let fixing = null, began = null, openFor = null, busy = false;
 
   const answers = () => Object.fromEntries(Object.keys(COL).map(k => [k, (box(k).value || "").replace(/\s+/g, " ").trim()]));
-  const changed = () => { const v = answers(); return Object.keys(COL).some(k => v[k] !== began[k]); };
+  const changed = () => { const v = answers(); return !!shot || Object.keys(COL).some(k => v[k] !== began[k]); };
+
+  // ---- The photo in the form: pick one, move it, zoom it. It's cut to a small square before it's sent.
+  let shot = null; // null: leave it as it is; "none": take it off; otherwise { img, x, y, z }
+  const stage = $("stage"), S = 480;
+  function drawShot(cv, size) {
+    const g = cv.getContext("2d"), { img, z } = shot, k = z * S / Math.min(img.width, img.height), w = img.width * k, h = img.height * k;
+    shot.x = Math.min(0, Math.max(S - w, shot.x)); shot.y = Math.min(0, Math.max(S - h, shot.y));
+    const r = size / S; g.fillStyle = "#fff"; g.fillRect(0, 0, size, size); g.imageSmoothingQuality = "high";
+    g.drawImage(img, shot.x * r, shot.y * r, w * r, h * r);
+  }
+  function shotData() {
+    if (!shot || shot === "none") return shot || "";
+    const cv = document.createElement("canvas"); cv.width = cv.height = 240; drawShot(cv, 240);
+    let q = .86, d; do { d = cv.toDataURL("image/jpeg", q); q -= .12; } while (d.length > 40000 && q > .2);
+    return d;
+  }
+  function photoPart() {
+    const has = shot ? shot !== "none" : fixing && photoOf(fixing), crop = !!shot && shot !== "none";
+    $("crop").hidden = !crop; $("photo-now").hidden = crop;
+    if (crop) drawShot(stage, S); else $("photo-now").replaceChildren(picture(shot ? "" : fixing ? photoOf(fixing) : "", box("name").value));
+    $("photo-pick").textContent = has ? "Change photo" : "Add a photo"; $("photo-off").hidden = !has;
+  }
+  async function pick(file) {
+    complain("photo", "");
+    const url = URL.createObjectURL(file), img = new Image();
+    try {
+      img.src = url; await img.decode();
+      if (!img.width || !img.height) throw 0;
+      // Big phone photos are shrunk once here, so moving them stays smooth.
+      const k = Math.min(1, 1600 / Math.min(img.width, img.height)), cv = document.createElement("canvas");
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      const f = S / Math.min(cv.width, cv.height);
+      shot = { img: cv, z: 1, x: (S - cv.width * f) / 2, y: (S - cv.height * f) * .3 }; $("zoom").value = 1; photoPart();
+    } catch { complain("photo", "That photo couldn’t be opened. Try another one, or a screenshot of it."); }
+    finally { URL.revokeObjectURL(url); }
+  }
+  $("photo-pick").onclick = () => $("photo-file").click();
+  $("photo-file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) pick(f); };
+  $("photo-off").onclick = () => { shot = fixing && photoOf(fixing) ? "none" : null; complain("photo", ""); photoPart(); $("photo-pick").focus(); };
+  $("zoom").oninput = e => {
+    const z = +e.target.value, k = z / shot.z; shot.x = S / 2 - (S / 2 - shot.x) * k; shot.y = S / 2 - (S / 2 - shot.y) * k; shot.z = z; drawShot(stage, S);
+  };
+  let grab = null;
+  stage.onpointerdown = e => { stage.setPointerCapture(e.pointerId); grab = [e.clientX, e.clientY]; };
+  stage.onpointermove = e => {
+    if (!grab) return;
+    const r = S / stage.clientWidth; shot.x += (e.clientX - grab[0]) * r; shot.y += (e.clientY - grab[1]) * r; grab = [e.clientX, e.clientY]; drawShot(stage, S);
+  };
+  stage.onpointerup = stage.onpointercancel = () => { grab = null; };
+  stage.onkeydown = e => {
+    const d = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[e.key];
+    if (d) { e.preventDefault(); shot.x += d[0]; shot.y += d[1]; drawShot(stage, S); }
+  };
 
   function wording() {
     const now = box("now").value;
@@ -217,7 +295,7 @@
       if (p) for (const k in COL) box(k).value = k === "grad" ? (p.grad.match(/20\d\d/) || [""])[0] : p[k];
       for (const k of [...Object.keys(COL), "save"]) complain(k, "");
       $("edit-h").textContent = p ? "Fix " + p.name.split(" ")[0] + "’s info" : "Add yourself";
-      wording(); alreadyHere(); began = answers();
+      shot = null; complain("photo", ""); photoPart(); wording(); alreadyHere(); began = answers();
     }
     if (!$("edit").open) $("edit").showModal();
     F.querySelector(".edit-body").scrollTop = 0; $("edit-h").focus();
@@ -245,9 +323,8 @@
 
   // Google takes a few minutes to publish an answer. Until then, this phone or computer keeps its own copy.
   const MINE = "network-mine-1";
-  let mine = [];
-  try { mine = JSON.parse(localStorage.getItem(MINE)) || []; } catch {}
-  mine = mine.filter(m => Date.now() - m.kept < 36e5);
+  let mine = stored(MINE).filter(m => Date.now() - m.kept < 36e5);
+  const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
   F.addEventListener("submit", async e => {
     e.preventDefault();
@@ -260,9 +337,9 @@
     if (fixing && !changed()) { const p = fixing; openFor = null; $("edit").close(); return open(p); }
 
     busy = true; $("save").textContent = "Saving…"; $("save").setAttribute("aria-disabled", "true");
-    let done;
+    let done; const photo = shotData();
     try {
-      const r = await fetch(C.save, { method: "POST", credentials: "omit", body: JSON.stringify({ ...v, fix: fixing?.name || "" }), signal: AbortSignal.timeout?.(30000) });
+      const r = await fetch(C.save, { method: "POST", credentials: "omit", body: JSON.stringify({ ...v, fix: fixing?.name || "", photo }), signal: AbortSignal.timeout?.(30000) });
       done = await r.json();
     } catch {}
     busy = false; $("save").textContent = "Save"; $("save").removeAttribute("aria-disabled");
@@ -272,16 +349,17 @@
       return $("e-save").append(", or ", a, ".");
     }
     mine.push({ ...v, fix: fixing?.name || "", at: +new Date(done.at) || Date.now(), kept: Date.now() });
-    try { localStorage.setItem(MINE, JSON.stringify(mine)); } catch {}
+    keep(MINE, mine);
+    if (photo) { minePhotos.push({ name: v.name, data: photo, id: done.photo, kept: Date.now() }); keep(MY_PHOTOS, minePhotos); }
     openFor = null; $("edit").close();
     texts ? show() : await load();
     const p = people.find(p => p.names.includes(plain(v.name)));
-    if (p && !$("card").open) open(p, "Saved. Everyone else will see it in a few minutes.");
+    if (p && !$("card").open) open(p, !photo || photo === "none" ? "Saved. Everyone else will see it in a few minutes." : "Saved. Everyone else will see your photo once Fayol has checked it.");
   });
   F.addEventListener("input", e => {
     const k = e.target.name; if (k in COL) complain(k, "");
     if (k === "now") wording();
-    if (k === "name") $("already").hidden = true;
+    if (k === "name") { $("already").hidden = true; if (!shot || shot === "none") photoPart(); }
   });
   box("name").addEventListener("change", alreadyHere);
   document.querySelector("[data-close-edit]").onclick = () => $("edit").close();
@@ -292,6 +370,19 @@
   document.querySelector("[data-close]").onclick = () => $("card").close();
   $("card").addEventListener("click", e => { if (e.target === $("card")) $("card").close(); });
   $("card").addEventListener("close", () => { history.replaceState(null, "", location.pathname + location.search); cameFrom?.focus?.({ preventScroll: true }); });
+
+  // Photos come from the script, ticked ones only. This phone or computer keeps them, so only new ones are fetched.
+  async function loadPhotos() {
+    if (!C.save) return;
+    try {
+      const r = await fetch(C.save + "?photos=1&have=" + photos.map(f => f.id).join(","), { credentials: "omit" }), j = await r.json();
+      if (!j.ok) return;
+      const had = new Map(photos.map(f => [f.id, f.data]));
+      photos = j.photos.map(f => ({ name: f.name, id: f.id, data: f.data || had.get(f.id) || "" }));
+      minePhotos = minePhotos.filter(m => !photos.some(f => f.id === m.id) && Date.now() - m.kept < 14 * 864e5);
+      keep(PHOTOS, photos); keep(MY_PHOTOS, minePhotos); repaint();
+    } catch {}
+  }
 
   function show() {
     people = merge([...texts.flatMap(parseCSV), ...mine]).map(describe);
@@ -318,5 +409,5 @@
     const p = location.hash && people.find(p => p.id === decodeURIComponent(location.hash.slice(1)));
     if (p && !$("card").open) open(p);
   }
-  load();
+  load(); loadPhotos();
 })();
