@@ -249,16 +249,30 @@
   $("photo-pick").onclick = () => $("photo-file").click();
   $("photo-file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) pick(f); };
   $("photo-off").onclick = () => { shot = fixing && photoOf(fixing) ? "none" : null; complain("photo", ""); photoPart(); $("photo-pick").focus(); };
-  $("zoom").oninput = e => {
-    const z = +e.target.value, k = z / shot.z; shot.x = S / 2 - (S / 2 - shot.x) * k; shot.y = S / 2 - (S / 2 - shot.y) * k; shot.z = z; drawShot(stage, S);
-  };
-  let grab = null;
-  stage.onpointerdown = e => { stage.setPointerCapture(e.pointerId); grab = [e.clientX, e.clientY]; };
+  // Zooms around a point of the circle, so what's under the fingers stays there.
+  function zoomTo(z, cx = S / 2, cy = S / 2) {
+    z = Math.min(4, Math.max(1, z)); const k = z / shot.z;
+    shot.x = cx - (cx - shot.x) * k; shot.y = cy - (cy - shot.y) * k; shot.z = z; $("zoom").value = z; drawShot(stage, S);
+  }
+  const onStage = (x, y) => { const b = stage.getBoundingClientRect(), r = S / b.width; return [(x - b.left) * r, (y - b.top) * r]; };
+  $("zoom").oninput = e => zoomTo(+e.target.value);
+  const held = new Map(); // fingers on the photo: one moves it, two zoom it
+  stage.onpointerdown = e => { stage.setPointerCapture(e.pointerId); held.set(e.pointerId, onStage(e.clientX, e.clientY)); };
   stage.onpointermove = e => {
-    if (!grab) return;
-    const r = S / stage.clientWidth; shot.x += (e.clientX - grab[0]) * r; shot.y += (e.clientY - grab[1]) * r; grab = [e.clientX, e.clientY]; drawShot(stage, S);
+    if (!held.has(e.pointerId)) return;
+    const two = () => { const [a, b = a] = held.values(); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1]) || 1]; };
+    const [x, y, far] = two(); held.set(e.pointerId, onStage(e.clientX, e.clientY)); const [x2, y2, far2] = two();
+    shot.x += x2 - x; shot.y += y2 - y; zoomTo(shot.z * far2 / far, x2, y2);
   };
-  stage.onpointerup = stage.onpointercancel = () => { grab = null; };
+  stage.onpointerup = stage.onpointercancel = e => { held.delete(e.pointerId); };
+  // A trackpad pinch would zoom the whole page and push Save off the screen. Chrome and Firefox send it as a wheel with ctrl, Safari as a gesture.
+  $("crop").addEventListener("wheel", e => {
+    if (!e.ctrlKey) return;
+    e.preventDefault(); zoomTo(shot.z * Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) / 100), ...onStage(e.clientX, e.clientY));
+  }, { passive: false });
+  let pinched = 1;
+  $("crop").addEventListener("gesturestart", e => { e.preventDefault(); pinched = shot.z; });
+  $("crop").addEventListener("gesturechange", e => { e.preventDefault(); if (!held.size) zoomTo(pinched * e.scale, ...onStage(e.clientX, e.clientY)); });
   stage.onkeydown = e => {
     const d = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[e.key];
     if (d) { e.preventDefault(); shot.x += d[0]; shot.y += d[1]; drawShot(stage, S); }
@@ -354,7 +368,7 @@
     openFor = null; $("edit").close();
     texts ? show() : await load();
     const p = people.find(p => p.names.includes(plain(v.name)));
-    if (p && !$("card").open) open(p, "Saved. Everyone else will see it in a few minutes.");
+    if (p && !$("card").open) open(p, "Saved. The page will update in a few minutes.");
   });
   F.addEventListener("input", e => {
     const k = e.target.name; if (k in COL) complain(k, "");
