@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header class="top">
@@ -55,6 +55,7 @@
     <button class="x" type="button" aria-label="Close" data-close>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
+    <p class="saved" id="card-saved" role="status" hidden></p>
     <h2 id="card-name" tabindex="-1"></h2>
     <p class="card-what" id="card-what"></p>
     <dl id="card-facts"></dl>
@@ -63,7 +64,88 @@
   </div>
 </dialog>
 
-<script src="config.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<dialog id="edit" aria-labelledby="edit-h">
+  <form id="edit-form" novalidate>
+    <div class="edit-top">
+      <h2 id="edit-h" tabindex="-1">Add yourself</h2>
+      <button class="x" type="button" aria-label="Close" data-close-edit>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="edit-body">
+      <p class="soft">What you write shows on this page, and anyone with the link can open it.</p>
+      <div class="f">
+        <label for="f-name" id="l-name">First and last name</label>
+        <input id="f-name" name="name" autocomplete="name" autocapitalize="words" maxlength="80" aria-required="true" aria-describedby="e-name">
+        <p class="err" id="e-name" hidden></p>
+      </div>
+      <p class="already" id="already" hidden></p>
+      <fieldset class="f" aria-describedby="e-now">
+        <legend>What are you doing now?</legend>
+        <div class="pick"><label><input type="radio" name="now" value="Undergrad"><span>Undergrad</span></label><label><input type="radio" name="now" value="Master's or PhD"><span>Master’s or PhD</span></label><label><input type="radio" name="now" value="Working"><span>Working</span></label><label><input type="radio" name="now" value="Graduated, looking for work"><span>Graduated, looking</span></label></div>
+        <p class="err" id="e-now" hidden></p>
+      </fieldset>
+      <div class="f">
+        <label for="f-field" id="l-field">What do you study or do?</label>
+        <input id="f-field" name="field" autocomplete="off" maxlength="160" aria-required="true" aria-describedby="e-field">
+        <p class="err" id="e-field" hidden></p>
+      </div>
+      <p class="soft part">The rest is optional.</p>
+      <div class="f">
+        <label for="f-school" id="l-school">School</label>
+        <input id="f-school" name="school" autocomplete="off" maxlength="100" aria-describedby="e-school">
+        <p class="err" id="e-school" hidden></p>
+      </div>
+      <div class="f">
+        <label for="f-grad" id="l-grad">Graduation year</label>
+        <select id="f-grad" name="grad" aria-describedby="e-grad"></select>
+        <p class="err" id="e-grad" hidden></p>
+      </div>
+      <div class="f">
+        <label for="f-company" id="l-company">Company</label>
+        <input id="f-company" name="company" autocomplete="off" maxlength="100" aria-describedby="e-company">
+        <p class="err" id="e-company" hidden></p>
+      </div>
+      <div class="f">
+        <label for="f-past" id="l-past">Past internships or jobs</label>
+        <textarea id="f-past" name="past" rows="2" maxlength="500" aria-describedby="e-past"></textarea>
+        <p class="err" id="e-past" hidden></p>
+      </div>
+      <div class="f">
+        <label for="f-city" id="l-city">City</label>
+        <input id="f-city" name="city" autocomplete="off" maxlength="80" aria-describedby="e-city">
+        <p class="err" id="e-city" hidden></p>
+      </div>
+      <div class="f">
+        <label for="f-help" id="l-help">What can you help people with?</label>
+        <textarea id="f-help" name="help" rows="2" maxlength="300" aria-describedby="e-help"></textarea>
+        <p class="err" id="e-help" hidden></p>
+      </div>
+      <div class="f">
+        <label for="f-want" id="l-want">What are you looking for?</label>
+        <textarea id="f-want" name="want" rows="2" maxlength="300" aria-describedby="e-want"></textarea>
+        <p class="err" id="e-want" hidden></p>
+      </div>
+      <div class="f">
+        <label for="f-linkedin" id="l-linkedin">LinkedIn link</label>
+        <input id="f-linkedin" name="linkedin" type="url" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="linkedin.com/in/your-name" maxlength="300" aria-describedby="e-linkedin">
+        <p class="err" id="e-linkedin" hidden></p>
+      </div>
+      <div class="f">
+        <label for="f-whatsapp" id="l-whatsapp">WhatsApp number (optional)</label>
+        <p class="hint" id="h-whatsapp">A US or Cameroonian number. Anyone who opens this page could message you on it.</p>
+        <input id="f-whatsapp" name="whatsapp" type="tel" autocomplete="off" placeholder="+1… or +237…" maxlength="30" aria-describedby="h-whatsapp e-whatsapp">
+        <p class="err" id="e-whatsapp" hidden></p>
+      </div>
+    </div>
+    <div class="edit-end">
+      <p class="err" id="e-save" role="alert" hidden></p>
+      <button class="save" type="submit" id="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="config.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

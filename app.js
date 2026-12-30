@@ -7,7 +7,7 @@
     linkedin: "LinkedIn link", whatsapp: "WhatsApp number"
   };
   const GROUPS = ["Working", "Upper years and graduates", "Newer students", "Year not known"];
-  let people = [], group = "", cameFrom = null;
+  let people = [], group = "", cameFrom = null, texts = null;
 
   const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const words = s => plain(s).match(/[a-z0-9]+/g) || [];
@@ -40,7 +40,9 @@
     return rows.map(r => {
       const p = {};
       for (const k in COL) { const i = head.findIndex(h => h.startsWith(plain(COL[k]))); p[k] = i < 0 ? "" : (r[i] || "").trim(); }
-      p.grad = gradYear(p, new Date(r[head.indexOf("timestamp")] || Date.now()));
+      const at = r[head.indexOf("timestamp")] || "";
+      p.grad = gradYear(p, new Date(at || Date.now()));
+      p.at = +new Date(at) || 0; p.fix = (r[head.indexOf("entry being fixed")] || "").trim();
       return p;
     }).filter(p => p.name);
   }
@@ -58,6 +60,7 @@
   function whatsapp(s) {
     let d = s.replace(/\D/g, "").replace(/^00/, "");
     if (!s.trim().startsWith("+")) { if (d.length === 10) d = "1" + d; else if (/^6\d{8}$/.test(d)) d = "237" + d; }
+    if (d.startsWith("1") ? d.length !== 11 : d.startsWith("237") && d.length !== 12) return "";
     return d.length >= 10 && d.length <= 15 ? d : "";
   }
 
@@ -69,11 +72,13 @@
     return x.length === 1 ? x[0] === y[0] : x.every(w => y.includes(w));
   }
   // A newer answer updates the older entry. Blank keeps what was there, "none" removes it.
+  // "Fix my info" says which entry it's for, so a changed name or LinkedIn link stays with the same person.
   function merge(rows) {
     const out = [];
-    for (const r of rows) {
-      const old = out.find(p => samePerson(p, r));
-      if (!old) { out.push({ ...r }); continue; }
+    for (const r of [...rows].sort((a, b) => a.at - b.at)) {
+      const old = (r.fix && out.find(p => p.names.includes(plain(r.fix)))) || out.find(p => samePerson(p, r));
+      if (!old) { out.push({ ...r, names: [plain(r.name)] }); continue; }
+      old.names.push(plain(r.name));
       for (const k in COL) if (r[k]) old[k] = r[k];
     }
     for (const p of out) for (const k in COL) if (/^(none|n\/a|-)$/i.test(p[k])) p[k] = "";
@@ -150,7 +155,7 @@
     a.append(s, label); return a;
   }
 
-  function open(p) {
+  function open(p, saved) {
     cameFrom = document.activeElement;
     $("card-name").textContent = p.name; $("card-what").textContent = p.what;
     const facts = [["School", p.place === p.city ? "" : p.place], ["City", p.city], ["Joining", p.working ? "" : p.company], ["Experience", p.past], ["Can help with", p.help], ["Looking for", p.want]];
@@ -160,16 +165,127 @@
     if (p.wa) r.push(reach("wa", "WhatsApp", "https://wa.me/" + p.wa, p.name));
     if (!r.length) r.push(el("p", "", "No LinkedIn or WhatsApp here yet. You can reach them in the group."));
     $("card-reach").replaceChildren(...r);
-    $("card-fix").hidden = !C.form; $("card-fix").onclick = () => form(p);
+    $("card-fix").hidden = !C.form; $("card-fix").onclick = () => { $("card").close(); form(p); };
     history.replaceState(null, "", "#" + p.id);
+    $("card-saved").hidden = !saved;
     $("card").showModal(); $("card").scrollTop = 0; $("card-name").focus();
+    if (saved) $("card-saved").textContent = saved;
   }
+
+  // The Google Form, filled in. Only used if saving from the page doesn't work.
+  function googleForm(v) {
+    const u = new URL(C.form); u.searchParams.set("usp", "pp_url");
+    for (const k in C.fields) if (v[k]) u.searchParams.set("entry." + C.fields[k], v[k]);
+    return u.href;
+  }
+
+  // ---- Add yourself / Fix my info
+  const F = $("edit-form"), box = k => F.elements[k];
+  let fixing = null, began = null, openFor = null, busy = false;
+
+  const answers = () => Object.fromEntries(Object.keys(COL).map(k => [k, (box(k).value || "").replace(/\s+/g, " ").trim()]));
+  const changed = () => { const v = answers(); return Object.keys(COL).some(k => v[k] !== began[k]); };
+
+  function wording() {
+    const now = box("now").value;
+    $("l-field").textContent = now === "Working" ? "What do you do?" : now.startsWith("Graduated") ? "What did you study?" : now ? "What do you study?" : "What do you study or do?";
+    $("l-company").textContent = !now || now === "Working" ? "Company" : "Company you’re joining, if any";
+  }
+  function years(have) {
+    const last = new Date().getFullYear() + 7, list = Array.from({ length: 30 }, (_, i) => String(last - i));
+    if (have && !list.includes(have)) list.push(have);
+    box("grad").replaceChildren(new Option("Not set", ""), ...list.map(y => new Option(y, y)));
+  }
+  function complain(k, text) {
+    $("e-" + k).textContent = text; $("e-" + k).hidden = !text;
+    for (const b of k === "now" ? F.querySelectorAll("[name=now]") : k in COL ? [box(k)] : []) b.toggleAttribute("aria-invalid", !!text), text && b.setAttribute("aria-invalid", "true");
+  }
+  function alreadyHere() {
+    const name = box("name").value, p = !fixing && words(name).length > 1 && people.find(p => samePerson({ name, linkedin: "" }, p));
+    $("already").hidden = !p;
+    if (!p) return;
+    const b = el("button", "link", "Fix that entry"); b.type = "button"; b.onclick = () => form(p);
+    $("already").replaceChildren(p.name + " is already on the list. ", b);
+  }
+
   function form(p) {
-    if (!C.form) return;
-    const u = new URL(C.form);
-    if (p) { u.searchParams.set("usp", "pp_url"); for (const k in C.fields) if (p[k]) u.searchParams.set("entry." + C.fields[k], p[k]); }
-    window.open(u, "_blank", "noopener");
+    if (!C.save) return void window.open(p ? googleForm(p) : C.form, "_blank", "noopener");
+    const key = p ? p.id : "new";
+    // Closing the form by accident keeps what was typed.
+    if (openFor !== key) {
+      openFor = key; fixing = p || null; F.reset(); years(p?.grad);
+      if (p) for (const k in COL) box(k).value = k === "grad" ? (p.grad.match(/20\d\d/) || [""])[0] : p[k];
+      for (const k of [...Object.keys(COL), "save"]) complain(k, "");
+      $("edit-h").textContent = p ? "Fix " + p.name.split(" ")[0] + "’s info" : "Add yourself";
+      wording(); alreadyHere(); began = answers();
+    }
+    if (!$("edit").open) $("edit").showModal();
+    F.querySelector(".edit-body").scrollTop = 0; $("edit-h").focus();
   }
+
+  // What was typed, ready for the Sheet, or the first thing to correct.
+  function check() {
+    const v = answers(), bad = {}, was = began;
+    if (!fixing && words(v.name).length < 2) bad.name = "Write your first and last name.";
+    else if (!words(v.name).length) bad.name = "Write a name.";
+    if (!v.now && !(fixing && !was.now)) bad.now = "Pick one.";
+    if (!v.field && !(fixing && !was.field)) bad.field = "Write this in a few words.";
+    if (v.linkedin && v.linkedin !== was.linkedin) {
+      const l = linkedin(v.linkedin);
+      l ? v.linkedin = l : bad.linkedin = "That isn’t a profile link. It looks like linkedin.com/in/your-name.";
+    }
+    if (v.whatsapp && v.whatsapp !== was.whatsapp) {
+      const n = whatsapp(v.whatsapp);
+      n ? v.whatsapp = "+" + n : bad.whatsapp = "Check the number. It looks like +1 555 123 4567 or +237 6 12 34 56 78.";
+    }
+    // For an existing entry only the changes are sent, and an emptied box becomes "none" so it's removed.
+    if (fixing) for (const k in COL) if (k !== "name") v[k] = v[k] === was[k] ? "" : v[k] || "none";
+    return { v, bad };
+  }
+
+  // Google takes a few minutes to publish an answer. Until then, this phone or computer keeps its own copy.
+  const MINE = "network-mine-1";
+  let mine = [];
+  try { mine = JSON.parse(localStorage.getItem(MINE)) || []; } catch {}
+  mine = mine.filter(m => Date.now() - m.kept < 36e5);
+
+  F.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (busy) return;
+    const { v, bad } = check();
+    for (const k of Object.keys(COL)) complain(k, bad[k] || "");
+    complain("save", "");
+    const first = [...F.querySelectorAll("[aria-invalid]")][0];
+    if (first) { first.focus(); first.closest(".f").scrollIntoView({ block: "center" }); return; }
+    if (fixing && !changed()) { const p = fixing; openFor = null; $("edit").close(); return open(p); }
+
+    busy = true; $("save").textContent = "Saving…"; $("save").setAttribute("aria-disabled", "true");
+    let done;
+    try {
+      const r = await fetch(C.save, { method: "POST", credentials: "omit", body: JSON.stringify({ ...v, fix: fixing?.name || "" }), signal: AbortSignal.timeout?.(30000) });
+      done = await r.json();
+    } catch {}
+    busy = false; $("save").textContent = "Save"; $("save").removeAttribute("aria-disabled");
+    if (!done?.ok) {
+      complain("save", "That didn’t save. Check your connection and try again");
+      const a = el("a", "link", "use the Google Form"); a.href = googleForm(answers()); a.target = "_blank"; a.rel = "noopener noreferrer";
+      return $("e-save").append(", or ", a, ".");
+    }
+    mine.push({ ...v, fix: fixing?.name || "", at: +new Date(done.at) || Date.now(), kept: Date.now() });
+    try { localStorage.setItem(MINE, JSON.stringify(mine)); } catch {}
+    openFor = null; $("edit").close();
+    texts ? show() : await load();
+    const p = people.find(p => p.names.includes(plain(v.name)));
+    if (p && !$("card").open) open(p, "Saved. Everyone else will see it in a few minutes.");
+  });
+  F.addEventListener("input", e => {
+    const k = e.target.name; if (k in COL) complain(k, "");
+    if (k === "now") wording();
+    if (k === "name") $("already").hidden = true;
+  });
+  box("name").addEventListener("change", alreadyHere);
+  document.querySelector("[data-close-edit]").onclick = () => $("edit").close();
+  $("edit").addEventListener("click", e => { if (e.target === $("edit") && !busy && !changed()) $("edit").close(); });
 
   $("q").addEventListener("input", drawList);
   document.querySelectorAll("[data-add]").forEach(b => { b.onclick = () => form(); });
@@ -177,24 +293,28 @@
   $("card").addEventListener("click", e => { if (e.target === $("card")) $("card").close(); });
   $("card").addEventListener("close", () => { history.replaceState(null, "", location.pathname + location.search); cameFrom?.focus?.({ preventScroll: true }); });
 
-  function show(texts) {
-    people = merge(texts.flatMap(parseCSV)).map(describe);
+  function show() {
+    people = merge([...texts.flatMap(parseCSV), ...mine]).map(describe);
     drawWhere(); drawChips(); drawList();
   }
   async function load() {
     const KEY = "network-list-1"; let saved = null;
     try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
-    if (saved) show(saved);
+    if (saved) { texts = saved; show(); }
     try {
-      const texts = await Promise.all(C.sources.map(async s => { const r = await fetch(s, { credentials: "omit" }); if (!r.ok) throw new Error(r.status); return r.text(); }));
-      if (JSON.stringify(texts) !== JSON.stringify(saved) && !$("card").open) show(texts);
-      try { localStorage.setItem(KEY, JSON.stringify(texts)); } catch {}
+      const fresh = await Promise.all(C.sources.map(async s => { const r = await fetch(s, { credentials: "omit" }); if (!r.ok) throw new Error(r.status); return r.text(); }));
+      const news = JSON.stringify(fresh) !== JSON.stringify(saved);
+      texts = fresh;
+      if (news && !$("card").open && !$("edit").open) show();
+      try { localStorage.setItem(KEY, JSON.stringify(fresh)); } catch {}
     } catch {
       if (!saved) {
         const s = el("div", "state"), b = el("button", "link", "Try again"); b.type = "button"; b.onclick = load;
         s.append(el("p", "", "The list didn't load. Check your connection."), b); $("list").replaceChildren(s);
       }
     }
+    // The page's address with #add on the end opens the form straight away.
+    if (location.hash === "#add" && !$("edit").open && !$("card").open) { history.replaceState(null, "", location.pathname + location.search); return form(); }
     const p = location.hash && people.find(p => p.id === decodeURIComponent(location.hash.slice(1)));
     if (p && !$("card").open) open(p);
   }
