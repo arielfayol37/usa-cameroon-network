@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>USA Cameroon Network</title>
+<meta name="description" content="Who's who among young Cameroonians studying and working in the US.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1c2657">
+<meta property="og:type" content="website">
+<meta property="og:title" content="USA Cameroon Network">
+<meta property="og:description" content="Who's who, where they work or study, and how to reach them.">
+<meta property="og:image" content="https://arielfayol37.github.io/usa-cameroon-network/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="cloth" aria-hidden="true"></div>
+  <div class="wrap">
+    <h1>USA Cameroon Network</h1>
+    <p>Young Cameroonians studying and working in the US. Find someone, then write to them.</p>
+    <button class="add" type="button" data-add>Add yourself</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="where" aria-labelledby="where-h" hidden>
+    <h2 id="where-h">Who's where</h2>
+    <dl id="where"></dl>
+  </section>
+
+  <div class="tools">
+    <label class="sr" for="q">Search people</label>
+    <input id="q" type="search" placeholder="Name, school, company or field" autocomplete="off" enterkeyhint="search">
+    <div class="chips" id="chips" role="group" aria-label="Show"></div>
+    <p class="count" id="count" aria-live="polite"></p>
+  </div>
+
+  <div id="list"><p class="state">Loading people…</p></div>
+
+  <footer>
+    <p>Not here yet, or something wrong? <button type="button" class="link" data-add>Add yourself</button>, or open your entry and tap <b>Fix my info</b>. Changes show up within a few minutes.</p>
+    <p>Anyone with this link can see the page. To be taken off it, tell Fayol in the group.</p>
+  </footer>
+</main>
+
+<dialog id="card" aria-labelledby="card-name">
+  <div class="card">
+    <button class="x" type="button" aria-label="Close" data-close>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <h2 id="card-name" tabindex="-1"></h2>
+    <p class="card-what" id="card-what"></p>
+    <dl id="card-facts"></dl>
+    <div class="reach" id="card-reach"></div>
+    <button type="button" class="link fix" id="card-fix">Fix my info</button>
+  </div>
+</dialog>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,190 @@
+(() => {
+  const C = window.NETWORK, $ = id => document.getElementById(id);
+  const COL = {
+    name: "Your name", now: "What are you doing now?", school: "School", grad: "Graduation year",
+    field: "What do you study or do?", company: "Company", past: "Past internships or jobs", city: "City",
+    help: "What can you help people with?", want: "What are you looking for?",
+    linkedin: "LinkedIn link", whatsapp: "WhatsApp number"
+  };
+  const GROUPS = ["Working", "Upper years and graduates", "Newer students", "Year not known"];
+  let people = [], group = "", cameFrom = null;
+
+  const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const words = s => plain(s).match(/[a-z0-9]+/g) || [];
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+
+  function parseCSV(text) {
+    const rows = []; let row = [], cell = "", quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) { if (c !== '"') cell += c; else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+      else if (c === '"') quoted = true;
+      else if (c === ",") { row.push(cell); cell = ""; }
+      else if (c === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+      else if (c !== "\r") cell += c;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    const head = (rows.shift() || []).map(h => plain(h.trim()));
+    return rows.map(r => {
+      const p = {};
+      for (const k in COL) { const i = head.findIndex(h => h.startsWith(plain(COL[k]))); p[k] = i < 0 ? "" : (r[i] || "").trim(); }
+      return p;
+    }).filter(p => p.name);
+  }
+
+  // Only real LinkedIn profile addresses become links.
+  function linkedin(s) {
+    if (!s) return "";
+    try {
+      const u = new URL(/^https?:\/\//i.test(s) ? s : "https://" + s);
+      const ok = /(^|\.)linkedin\.com$/i.test(u.hostname) && u.pathname.match(/^\/in\/([^/]+)/);
+      return ok ? "https://www.linkedin.com/in/" + ok[1] + "/" : "";
+    } catch { return ""; }
+  }
+  // A number written the local way still works: 10 digits is US, 9 digits starting with 6 is Cameroon.
+  function whatsapp(s) {
+    let d = s.replace(/\D/g, "").replace(/^00/, "");
+    if (!s.trim().startsWith("+")) { if (d.length === 10) d = "1" + d; else if (/^6\d{8}$/.test(d)) d = "237" + d; }
+    return d.length >= 10 && d.length <= 15 ? d : "";
+  }
+
+  function samePerson(a, b) {
+    const la = linkedin(a.linkedin), lb = linkedin(b.linkedin);
+    if (la && lb) return decodeURI(la).toLowerCase() === decodeURI(lb).toLowerCase();
+    let x = words(a.name), y = words(b.name);
+    if (x.length > y.length) [x, y] = [y, x];
+    return x.length === 1 ? x[0] === y[0] : x.every(w => y.includes(w));
+  }
+  // A newer answer updates the older entry. Blank keeps what was there, "none" removes it.
+  function merge(rows) {
+    const out = [];
+    for (const r of rows) {
+      const old = out.find(p => samePerson(p, r));
+      if (!old) { out.push({ ...r }); continue; }
+      for (const k in COL) if (r[k]) old[k] = r[k];
+    }
+    for (const p of out) for (const k in COL) if (/^(none|n\/a|-)$/i.test(p[k])) p[k] = "";
+    return out;
+  }
+
+  const schoolYearEnd = () => { const d = new Date(); return d.getFullYear() + (d.getMonth() >= 7 ? 1 : 0); };
+  function describe(p) {
+    const y = +(p.grad.match(/20\d\d/) || [0])[0], left = y - schoolYearEnd(), now = plain(p.now);
+    p.working = now.startsWith("working");
+    const graduated = now.startsWith("graduated") || (y && left < 0), master = /master|phd/.test(now);
+    p.year = p.working || master || !y ? (master ? "master's or PhD" : "") : graduated ? "class of " + y : ["senior", "junior", "sophomore", "freshman"][left] || "class of " + y;
+    p.group = p.working ? GROUPS[0] : graduated || master ? GROUPS[1] : !y ? GROUPS[3] : left <= 1 ? GROUPS[1] : GROUPS[2];
+    p.what = p.working && p.company ? `${p.field}, ${p.company}` : p.field;
+    p.place = [p.school, p.year].filter(Boolean).join(", ") || p.city;
+    p.li = linkedin(p.linkedin); p.wa = whatsapp(p.whatsapp);
+    p.id = words(p.name).join("-");
+    p.hay = plain([p.name, p.now, p.school, p.year, p.grad, p.field, p.company, p.past, p.city, p.help, p.want].join(" "));
+    return p;
+  }
+
+  function drawWhere() {
+    const by = new Map();
+    for (const p of people) {
+      const name = p.company.replace(/\s*\(.*$/, "").trim(), k = plain(name);
+      if (k) by.has(k) ? by.get(k).who.push(p) : by.set(k, { name, who: [p] });
+    }
+    const box = $("where"); box.replaceChildren();
+    for (const { name, who } of [...by.values()].sort((a, b) => a.name.localeCompare(b.name))) {
+      const d = el("div"), dd = el("dd"); d.append(el("dt", "", name), dd);
+      for (const p of who) { const b = el("button", "", p.name.split(" ")[0] + (p.working ? "" : " (joining)")); b.type = "button"; b.setAttribute("aria-label", `${p.name}, ${name}`); b.onclick = () => open(p); dd.append(b); }
+      box.append(d);
+    }
+    box.parentElement.hidden = !by.size;
+  }
+
+  function drawChips() {
+    const used = GROUPS.filter(g => people.some(p => p.group === g));
+    $("chips").replaceChildren(...["", ...used].map(g => {
+      const b = el("button", "", g.replace(" and graduates", "") || "Everyone"); b.type = "button"; b.setAttribute("aria-pressed", g === group);
+      b.onclick = () => { group = g; for (const c of $("chips").children) c.setAttribute("aria-pressed", c === b); drawList(); };
+      return b;
+    }));
+  }
+
+  function drawList() {
+    const q = words($("q").value), found = people.filter(p => (!group || p.group === group) && q.every(w => p.hay.includes(w)));
+    const filtered = group || q.length;
+    $("count").textContent = !filtered ? "" : found.length === 1 ? "1 person" : found.length ? found.length + " people" : "";
+    if (!found.length) {
+      const s = el("div", "state"), b = el("button", "link", "Show everyone"); b.type = "button";
+      b.onclick = () => { $("q").value = ""; group = ""; drawChips(); drawList(); };
+      s.append(el("p", "", q.length ? `Nobody matches “${$("q").value.trim()}”.` : "Nobody here yet."), b);
+      return $("list").replaceChildren(s);
+    }
+    $("list").replaceChildren(...GROUPS.filter(g => found.some(p => p.group === g)).map(g => {
+      const s = el("section", "group"), ul = el("ul"); s.append(el("h2", "", g), ul);
+      for (const p of found.filter(p => p.group === g)) {
+        const li = el("li"), b = el("button", "row"); b.type = "button"; b.setAttribute("aria-haspopup", "dialog");
+        b.append(el("span", "n", p.name), el("span", "w", p.what), el("span", "p", p.place)); b.onclick = () => open(p);
+        li.append(b); ul.append(li);
+      }
+      return s;
+    }));
+  }
+
+  const ICON = {
+    li: "M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9.75h4V21H3V9.75Zm6.5 0h3.8v1.54h.06c.53-.95 1.83-1.95 3.76-1.95 4.02 0 4.76 2.5 4.76 5.76V21h-4v-5.24c0-1.25-.02-2.86-1.8-2.86-1.8 0-2.08 1.36-2.08 2.77V21h-4V9.75Z",
+    wa: "M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.15l-.3-.18-3 .78.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.25-.13-1.46-.72-1.68-.8-.23-.08-.4-.12-.56.13-.16.24-.64.8-.78.96-.15.17-.29.19-.53.06a6.7 6.7 0 0 1-3.35-2.93c-.25-.43.25-.4.72-1.34.08-.16.04-.3-.02-.42-.06-.13-.56-1.35-.77-1.84-.2-.49-.4-.42-.56-.43h-.47a.9.9 0 0 0-.66.31c-.23.25-.87.85-.87 2.07s.9 2.4 1.02 2.57c.12.16 1.76 2.68 4.26 3.76 1.58.68 2.2.74 3 .62.48-.07 1.46-.6 1.67-1.17.2-.58.2-1.07.14-1.18-.06-.1-.22-.16-.47-.28Z"
+  };
+  function reach(kind, label, href, who) {
+    const a = el("a", kind, ""); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.setAttribute("aria-label", `${label}: ${who}`);
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), d = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); d.setAttribute("d", ICON[kind]); s.append(d);
+    a.append(s, label); return a;
+  }
+
+  function open(p) {
+    cameFrom = document.activeElement;
+    $("card-name").textContent = p.name; $("card-what").textContent = p.what;
+    const facts = [["School", p.place === p.city ? "" : p.place], ["City", p.city], ["Joining", p.working ? "" : p.company], ["Experience", p.past], ["Can help with", p.help], ["Looking for", p.want]];
+    $("card-facts").replaceChildren(...facts.filter(f => f[1]).map(([k, v]) => { const d = el("div"); d.append(el("dt", "", k), el("dd", "", v)); return d; }));
+    const r = [];
+    if (p.li) r.push(reach("li", "LinkedIn", p.li, p.name));
+    if (p.wa) r.push(reach("wa", "WhatsApp", "https://wa.me/" + p.wa, p.name));
+    if (!r.length) r.push(el("p", "", "No LinkedIn or WhatsApp here yet. You can reach them in the group."));
+    $("card-reach").replaceChildren(...r);
+    $("card-fix").hidden = !C.form; $("card-fix").onclick = () => form(p);
+    history.replaceState(null, "", "#" + p.id);
+    $("card").showModal(); $("card").scrollTop = 0; $("card-name").focus();
+  }
+  function form(p) {
+    if (!C.form) return;
+    const u = new URL(C.form);
+    if (p) { u.searchParams.set("usp", "pp_url"); for (const k in C.fields) if (p[k]) u.searchParams.set("entry." + C.fields[k], p[k]); }
+    window.open(u, "_blank", "noopener");
+  }
+
+  $("q").addEventListener("input", drawList);
+  document.querySelectorAll("[data-add]").forEach(b => { b.onclick = () => form(); });
+  document.querySelector("[data-close]").onclick = () => $("card").close();
+  $("card").addEventListener("click", e => { if (e.target === $("card")) $("card").close(); });
+  $("card").addEventListener("close", () => { history.replaceState(null, "", location.pathname + location.search); cameFrom?.focus?.({ preventScroll: true }); });
+
+  function show(texts) {
+    people = merge(texts.flatMap(parseCSV)).map(describe);
+    drawWhere(); drawChips(); drawList();
+  }
+  async function load() {
+    const KEY = "network-list-1"; let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
+    if (saved) show(saved);
+    try {
+      const texts = await Promise.all(C.sources.map(async s => { const r = await fetch(s, { credentials: "omit" }); if (!r.ok) throw new Error(r.status); return r.text(); }));
+      if (JSON.stringify(texts) !== JSON.stringify(saved) && !$("card").open) show(texts);
+      try { localStorage.setItem(KEY, JSON.stringify(texts)); } catch {}
+    } catch {
+      if (!saved) {
+        const s = el("div", "state"), b = el("button", "link", "Try again"); b.type = "button"; b.onclick = load;
+        s.append(el("p", "", "The list didn't load. Check your connection."), b); $("list").replaceChildren(s);
+      }
+    }
+    const p = location.hash && people.find(p => p.id === decodeURIComponent(location.hash.slice(1)));
+    if (p && !$("card").open) open(p);
+  }
+  load();
+})();
